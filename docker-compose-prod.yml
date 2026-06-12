@@ -1,0 +1,149 @@
+services:
+
+  # App Service
+  app:
+    build:
+      args:
+        container_project_path: /var/www/html/
+        uid: 1000
+        user: $USER
+    container_name: app
+    restart: unless-stopped
+    tty: true
+    environment:
+      SERVICE_NAME: app
+    working_dir: /var/www/html
+    volumes:
+      - ./workspace/bagisto:/var/www/html/
+      - ./.configs/php/php-ini-overrides.ini:/usr/local/etc/php/conf.d/php.ini
+    networks:
+      - app-network
+
+  # Supervisor Service
+  supervisor:
+    build:
+      context: .
+      dockerfile: DockerfileProduction
+      args:
+        container_project_path: /var/www/html/
+        uid: 1000
+        user: $USER
+    container_name: supervisor
+    restart: unless-stopped
+    tty: true
+    environment:
+      SERVICE_NAME: supervisor
+    working_dir: /var/www/html
+    volumes:
+      - ./workspace/bagisto:/var/www/html/
+    command: bash -c "/usr/bin/supervisord -nc /etc/supervisor/conf.d/supervisord.conf"
+    networks:
+      - app-network
+
+  # Worker Service
+  worker:
+    build:
+      context: .
+      dockerfile: DockerfileProduction
+      args:
+        container_project_path: /var/www/html/
+        uid: 1000
+        user: $USER
+    container_name: worker
+    restart: unless-stopped
+    tty: true
+    environment:
+      SERVICE_NAME: worker
+    working_dir: /var/www/html
+    volumes:
+      - ./workspace/bagisto:/var/www/html/
+    command: bash -c "crontab /etc/bagisto-cron && cron -f"
+    user: root
+    networks:
+      - app-network
+
+  # Webserver Service
+  webserver:
+    image: nginx:alpine
+    container_name: webserver
+    restart: unless-stopped
+    tty: true
+    volumes:
+      - ./workspace/bagisto:/var/www/html/
+      - ./.configs/nginx/conf.d/:/etc/nginx/conf.d/
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - app-network
+
+  # Mysql Service
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    restart: unless-stopped
+    tty: true
+    ports:
+      - 3306:3306
+    env_file:
+      - ./.configs/.env.setup
+    volumes:
+      - ./.configs/data/mysql-data:/var/lib/mysql/
+    networks:
+      - app-network
+
+  # Redis Service
+  redis:
+    image: redis:6.2-alpine
+    container_name: redis
+    command: redis-server --save 20 1 --loglevel warning
+    restart: unless-stopped
+    volumes:
+      - ./.configs/data/redis-data:/data
+    networks:
+      - app-network
+
+  # Elasticsearch Service
+  elasticsearch:
+    image: elasticsearch:7.17.0
+    container_name: elasticsearch
+    environment:
+      - xpack.security.enabled=false
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "ES_JAVA_OPTS=-Xms256m -Xmx256m"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - ./.configs/data/elasticsearch-data:/var/lib/elasticsearch/data
+    ports:
+      - 9200:9200
+      - 9300:9300
+    networks:
+      - app-network
+
+  kibana:
+    image: kibana:7.17.0
+    container_name: kibana
+    ports:
+      - 5601:5601
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+
+  mailpit:
+    image: "axllent/mailpit:latest"
+    container_name: mailpit
+    ports:
+      - 8025:8025
+      - 1025:1025
+
+networks:
+  app-network:
+    driver: bridge
