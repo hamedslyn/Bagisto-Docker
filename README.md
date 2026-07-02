@@ -265,8 +265,6 @@ Production stack includes:
 
 -   Kibana
 
--   Mailpit
-
 ### Supervisor
 
 Processes are managed using Supervisor.

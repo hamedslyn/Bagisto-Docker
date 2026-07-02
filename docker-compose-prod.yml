@@ -137,13 +137,6 @@ services:
     depends_on:
       - elasticsearch
 
-  mailpit:
-    image: "axllent/mailpit:latest"
-    container_name: mailpit
-    ports:
-      - 8025:8025
-      - 1025:1025
-
 networks:
   app-network:
     driver: bridge
